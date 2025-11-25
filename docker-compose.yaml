@@ -1,0 +1,71 @@
+# Docker Compose para proyecto inmobiliario
+# Servicios: PostgreSQL (base de datos) + Adminer (gestor web de BD)
+# Uso: docker compose up -d (arrancar) | docker compose down (parar)
+
+services:
+  # Servicio de base de datos PostgreSQL
+  # Acceso: No accesible por anfitrión.
+  db:
+    # Imagen a usar de la base de datos.
+    image: postgres:16.1-alpine
+    # Nombre con el que se conocerá el contenedor.
+    container_name: inmobiliaria-postgres
+    # Negociación del reinicio del contendor.
+    restart: unless-stopped
+    
+    volumes:
+      # Genero un volumen llamado 'postgres_data' gestionado por Docker que mapea '/var/lib/postgresql/data'
+      - postgres_data:/var/lib/postgresql/data
+    
+    shm_size: 128mb
+    
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      POSTGRES_DB: ${POSTGRES_DB:-inmobiliaria}
+    
+    # Docker al arrancar un contendor lo da por 'arrancado' y pasa a los demás contenedores. Esto no es lógico
+    # Healthcheck se encarga de darle un par de segundos. Es como arrancar Windows. Sí, el sistema está arrancado
+    # pero, ¿y los demás servicios realmente están preparados o disponibles para su uso? Esto se encaraga de darle
+    # algo de tiempo a la base de datos para que cargue sus datos y prepare el servicio.
+    healthcheck:
+      # Abre una SHELL y usa 'pg_isready', una utilidad de postgre para ver si acepta conexiones. Lo ejecuta con -U,
+      # un parámetro que indica que intente conectarse con el usuario postgres.
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      # Cada cuanto ejecuta el test.
+      interval: 10s
+      # Cuánto tiempo espera a que el comando 'pg_isready' termine antes de considerarlo fallido.
+      timeout: 5s
+      # Cuántos intentos en caso de error.
+      retries: 5
+      # Periodo de gracia en el que los errores no cuentan para los reintentos.
+      start_period: 30s
+
+  # Adminer: interfaz web para gestionar PostgreSQL
+  # Acceso: http://localhost:8080
+  adminer:
+    # Imagen a usar.
+    image: adminer:4.8.1
+    # Nombre con el que se conocerá el contenedor.
+    container_name: inmobiliaria-adminer
+    # Negociación del reinicio del contendor.
+    restart: unless-stopped
+    
+    ports:
+      # Mapea el puerto '8080' del contenedor con el '8080' del anfitrión.
+      - "8080:8080"
+    
+    # Espera a que PostgreSQL esté funcional antes de arrancar
+    depends_on:
+      db:
+        condition: service_healthy
+    
+    environment:
+      ADMINER_DEFAULT_SERVER: db
+
+# Declaración de volúmenes nombrados
+volumes:
+  postgres_data:
+    # Volumen gestionado por Docker para persistir datos de PostgreSQL
+    # Ver ubicación: docker volume inspect inmobiliaria_postgres_data
+    name: inmobiliaria_postgres_data

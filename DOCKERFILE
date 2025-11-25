@@ -1,0 +1,39 @@
+# Parto desde la imagen especificada y le asigna el alias 'build'.
+FROM maven:3.9-eclipse-temurin-21 AS build
+
+# Especifico cómo se llamará mi proyecto dentro del contenedor.
+WORKDIR /app
+
+# Copio el pom.xml de mi proyecto al contenedor.
+COPY pom.xml .
+
+# Ejecuta Maven dentro del contenedor para descargar las dependencias necesarias.
+RUN mvn dependency:go-offline
+
+# Copio la carpeta src de mi proyecto al contenedor.
+COPY src ./src
+
+# Ejecuta Maven para compilar mi proyecto y crea el JAR en target/
+RUN mvn clean package -DskipTests
+
+# Por lo que estuve leyendo esto se llama 'multi-stage build'. Como la imagen anterior puede llegar a
+# ser muy pesada, se parte de nuevo desde una imagen del sistema nueva y de la imagen anterior tomas
+# el JAR ya generado para volver más ligero el contendor ya que no tendrá JDK, Maven, etcétera. 
+#
+# Los pasos son iguales a antes. Indicas una imagen y defines el proyecto dentro del contenedor.
+
+FROM eclipse-temurin:21-jre-alpine
+WORKDIR /app
+
+# Del 'stage' anterior copio lo compilado a la nueva imágen y lo llamo app.jar. Hasta ahora en la nueva
+# imagen solo tendríamos el JAR compilado, por lo que código fuente, dependencias instaladas y archivos
+# temporales se quedarían instaladas en la anterior imagen. 
+COPY --from=build /app/target/*.jar app.jar
+
+# Esto no hace nada. Es informativo. El puerto se define realmente en el docker-compose.yaml con 'ports:'
+EXPOSE 8080
+
+# Los RUN fueron comandos ejecutados por DOCKERFILE al generar la imagen, pero ENTRYPOINT es el comando
+# que se ejecuta al inciar el contenedor. Es decir, todo lo anterior fue hecho para generar la imagen, y
+# ENTRYPOINT define el comando que ejecutará el contenedor al iniciarse.
+ENTRYPOINT ["java", "-jar", "app.jar"]
